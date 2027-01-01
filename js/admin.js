@@ -1,4 +1,4 @@
-/* 管理後台：登入、物品管理、庫存操作、網站設定、庫存紀錄、備份、改密碼。 */
+/* 管理後台：登入、物品管理、預約管理（核銷/批次/列印/統計/匯出）、庫存操作、網站設定、庫存紀錄、備份、改密碼。 */
 (function () {
   "use strict";
   var L = window.HonorLogic;
@@ -6,7 +6,11 @@
   var apiUrl = window.HONOR_CONFIG && window.HONOR_CONFIG.GAS_API_URL;
   var configured = L.isConfiguredUrl(apiUrl);
 
-  var state = { items: [], settings: {}, stockLog: [], query: "", statusFilter: "" };
+  var state = {
+    items: [], settings: {}, stockLog: [], query: "", statusFilter: "",
+    reservations: [], resQuery: "", resStatus: "", resClass: "",
+    resSelected: {}, statsFrom: "", statsTo: ""
+  };
   var els = {};
   ["login-section", "admin-section", "login-form", "login-password", "login-notice",
    "logout-button", "admin-search", "admin-status-filter", "add-item-button",
@@ -18,7 +22,12 @@
    "item-sort", "item-image", "image-preview", "item-description", "item-note",
    "item-status", "stock-modal", "stock-form", "stock-form-title",
    "stock-item-id", "stock-reason", "stock-current", "stock-amount",
-   "stock-amount-label", "stock-note", "toast"]
+   "stock-amount-label", "stock-note", "toast",
+   "res-tab-badge", "res-expiry-banner", "res-search", "res-status-filter",
+   "res-class-filter", "res-select-all", "res-batch-redeem", "res-print-list",
+   "res-export-csv", "res-export-all-csv", "res-summary", "res-list",
+   "stats-from", "stats-to", "res-stats",
+   "confirm-modal", "confirm-title", "confirm-body", "confirm-ok", "print-area"]
     .forEach(function (id) { els[id] = document.getElementById(id); });
 
   var toastTimer = null;
@@ -90,7 +99,17 @@
       state.items = data.items || [];
       state.settings = data.settings || {};
       state.stockLog = data.stock_log || [];
+      state.reservations = data.reservations || [];
+      // 清掉已不存在或非進行中的勾選
+      var activeCodes = {};
+      state.reservations.forEach(function (r) {
+        if (r.status === "active") activeCodes[r.code] = true;
+      });
+      Object.keys(state.resSelected).forEach(function (code) {
+        if (!activeCodes[code]) delete state.resSelected[code];
+      });
       renderItems();
+      renderReservations();
       renderSettings();
       renderLog();
     });
@@ -117,15 +136,17 @@
       return;
     }
     els["admin-item-list"].innerHTML = visible.map(function (item) {
-      var badge = L.stockBadge(item.stock);
+      var badge = L.stockBadge(item.available_stock != null ? item.available_stock : item.stock);
       var html = '<div class="admin-item' + (item.status === "archived" ? " is-archived" : "") + '">';
       html += L.imageHtml(item, "admin-thumb");
       html += '<div class="admin-item-main">';
       html += '<div class="admin-item-title">' + L.escapeHtml(item.name) +
         ' <span class="status-tag status-' + L.escapeHtml(item.status) + '">' +
         L.escapeHtml(STATUS_LABEL[item.status] || item.status) + "</span></div>";
-      html += '<p class="admin-item-meta">⭐ ' + L.escapeHtml(item.points) + " 點・剩 " +
-        L.escapeHtml(item.stock) + " 個（" + L.escapeHtml(badge.text) + "）" +
+      html += '<p class="admin-item-meta">⭐ ' + L.escapeHtml(item.points) + " 點・實際庫存 " +
+        L.escapeHtml(item.stock) + "・預約保留 " + L.escapeHtml(item.reserved_stock || 0) +
+        "・可預約 " + L.escapeHtml(item.available_stock != null ? item.available_stock : item.stock) +
+        " 個（" + L.escapeHtml(badge.text) + "）" +
         (item.category ? "・" + L.escapeHtml(item.category) : "") +
         "・排序 " + L.escapeHtml(item.sort_order) + "</p>";
       html += '<div class="admin-item-actions">';
@@ -168,6 +189,169 @@
   function afterChange(message) {
     toast(message);
     return refresh().catch(function (err) { toast(err.message); });
+  }
+
+  /* ===== 預約管理（v1.1） ===== */
+  function filteredReservations() {
+    return L.filterReservations(state.reservations, {
+      status: state.resStatus,
+      className: state.resClass,
+      query: state.resQuery
+    });
+  }
+
+  function resFilterText() {
+    var statusText = {
+      "": "全部狀態", active: "進行中", expiring: "即將到期（2 天內）",
+      redeemed: "已核銷", cancelled: "已取消", expired: "已到期取消"
+    }[state.resStatus] || state.resStatus;
+    var parts = [statusText, state.resClass ? state.resClass + " 班" : "全部班級"];
+    if (state.resQuery.trim()) parts.push("搜尋「" + state.resQuery.trim() + "」");
+    return parts.join("・");
+  }
+
+  function renderReservations() {
+    var now = Date.now();
+    var expiring = state.reservations.filter(function (r) {
+      return L.isExpiringSoon(r, now);
+    });
+    if (expiring.length > 0) {
+      els["res-expiry-banner"].innerHTML =
+        "⏰ 有 " + expiring.length + " 筆預約將在 2 天內到期。" +
+        '<button type="button" id="res-expiry-filter-btn">只看即將到期</button>';
+      els["res-expiry-banner"].hidden = false;
+      els["res-tab-badge"].textContent = String(expiring.length);
+      els["res-tab-badge"].hidden = false;
+      var btn = document.getElementById("res-expiry-filter-btn");
+      if (btn) btn.addEventListener("click", function () {
+        state.resStatus = "expiring";
+        els["res-status-filter"].value = "expiring";
+        renderReservations();
+      });
+    } else {
+      els["res-expiry-banner"].hidden = true;
+      els["res-tab-badge"].hidden = true;
+    }
+
+    // 班級篩選選項（保留目前選擇）
+    var classes = [];
+    state.reservations.forEach(function (r) {
+      if (classes.indexOf(r.class_name) === -1) classes.push(r.class_name);
+    });
+    classes.sort();
+    if (state.resClass && classes.indexOf(state.resClass) === -1) state.resClass = "";
+    els["res-class-filter"].innerHTML = '<option value="">全部班級</option>' +
+      classes.map(function (c) {
+        return '<option value="' + L.escapeHtml(c) + '"' +
+          (c === state.resClass ? " selected" : "") + ">" + L.escapeHtml(c) + " 班</option>";
+      }).join("");
+
+    var visible = L.sortReservationsForPrint(filteredReservations());
+    var activeVisible = visible.filter(function (r) { return r.status === "active"; });
+    var selectedCount = Object.keys(state.resSelected).length;
+    els["res-summary"].textContent =
+      "目前篩選：" + resFilterText() + "・共 " + visible.length + " 筆（進行中 " +
+      activeVisible.length + " 筆）・已勾選 " + selectedCount + " 筆待批次核銷";
+    els["res-batch-redeem"].textContent = "批次核銷（" + selectedCount + "）";
+    els["res-batch-redeem"].disabled = selectedCount === 0;
+    els["res-select-all"].checked = activeVisible.length > 0 &&
+      activeVisible.every(function (r) { return state.resSelected[r.code]; });
+
+    if (visible.length === 0) {
+      els["res-list"].innerHTML = '<p class="hint">沒有符合的預約。</p>';
+    } else {
+      els["res-list"].innerHTML = visible.map(function (r) {
+        var soon = L.isExpiringSoon(r, now);
+        var html = '<div class="res-row' + (soon ? " is-expiring" : "") +
+          (r.status !== "active" ? " is-done" : "") + '">';
+        if (r.status === "active") {
+          html += '<label class="res-check"><input type="checkbox" data-res-check="' +
+            L.escapeHtml(r.code) + '"' + (state.resSelected[r.code] ? " checked" : "") +
+            ' aria-label="勾選預約 ' + L.escapeHtml(r.code) + '"></label>';
+        } else {
+          html += '<span class="res-check"></span>';
+        }
+        html += '<div class="res-main">';
+        html += '<div class="res-title"><strong>' + L.escapeHtml(r.code) + "</strong> " +
+          L.escapeHtml(r.class_name) + " " + L.escapeHtml(r.student_name) +
+          ' <span class="status-tag res-status-' + L.escapeHtml(r.status) + '">' +
+          L.escapeHtml(L.reservationStatusLabel(r.status)) + "</span>" +
+          (soon ? ' <span class="expiring-tag">⏰ 2 天內到期</span>' : "") + "</div>";
+        html += '<p class="res-meta">' + L.escapeHtml(L.reservationItemsText(r)) +
+          "・總點數 " + L.escapeHtml(r.total_points) + " 點（學生自填 " +
+          L.escapeHtml(r.input_points) + " 點）</p>";
+        html += '<p class="res-meta">預約 ' + L.escapeHtml(L.formatDateTime(r.created_at)) +
+          "・到期 " + L.escapeHtml(L.formatDateTime(r.expires_at)) +
+          (r.status === "active" ? "（剩 " + L.remainingDays(r, now) + " 天）" : "") +
+          (r.redeemed_at ? "・核銷 " + L.escapeHtml(L.formatDateTime(r.redeemed_at)) : "") + "</p>";
+        if (r.status === "active") {
+          html += '<div class="admin-item-actions">' +
+            '<button type="button" class="stock-action" data-res-action="redeem" data-code="' +
+            L.escapeHtml(r.code) + '">核銷兌換</button>' +
+            '<button type="button" class="danger" data-res-action="cancel" data-code="' +
+            L.escapeHtml(r.code) + '">取消預約</button></div>';
+        }
+        html += "</div></div>";
+        return html;
+      }).join("");
+    }
+    renderStats();
+  }
+
+  function renderStats() {
+    var stats = L.classStats(state.reservations, state.statsFrom, state.statsTo);
+    if (stats.length === 0) {
+      els["res-stats"].innerHTML = '<p class="hint">此範圍內尚無預約紀錄。</p>';
+      return;
+    }
+    var html = '<table class="stats-table"><thead><tr><th>班級</th><th>進行中筆數</th>' +
+      "<th>預約總點數</th><th>預約物品件數</th><th>已核銷</th><th>已到期取消</th><th>已取消</th></tr></thead><tbody>";
+    stats.forEach(function (s) {
+      html += "<tr><td>" + L.escapeHtml(s.class_name) + "</td><td>" + s.active_count +
+        "</td><td>" + s.active_points + "</td><td>" + s.active_qty + "</td><td>" +
+        s.redeemed_count + "</td><td>" + s.expired_count + "</td><td>" +
+        s.cancelled_count + "</td></tr>";
+    });
+    html += "</tbody></table>";
+    els["res-stats"].innerHTML = html;
+  }
+
+  var confirmCallback = null;
+  function openConfirm(title, bodyHtml, onOk) {
+    els["confirm-title"].textContent = title;
+    els["confirm-body"].innerHTML = bodyHtml;
+    confirmCallback = onOk;
+    els["confirm-modal"].hidden = false;
+  }
+  function closeConfirm() {
+    els["confirm-modal"].hidden = true;
+    confirmCallback = null;
+  }
+
+  function reservationConfirmHtml(list) {
+    var totalPoints = list.reduce(function (sum, r) {
+      return sum + (Number(r.total_points) || 0);
+    }, 0);
+    var html = "<p>共 " + list.length + " 筆・總點數 " + totalPoints +
+      " 點。核銷後將扣除實際庫存並寫入庫存紀錄，請先確認學生點數足夠。</p><ul class=\"confirm-list\">";
+    list.forEach(function (r) {
+      html += "<li>" + L.escapeHtml(r.code) + "・" + L.escapeHtml(r.class_name) + " " +
+        L.escapeHtml(r.student_name) + "・" + L.escapeHtml(L.reservationItemsText(r)) +
+        "・" + L.escapeHtml(r.total_points) + " 點</li>";
+    });
+    return html + "</ul>";
+  }
+
+  function downloadText(filename, text, mime) {
+    var blob = new Blob([text], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   }
 
   /* ===== 設定與紀錄 ===== */
@@ -299,7 +483,7 @@
     tab.addEventListener("click", function () {
       document.querySelectorAll(".tab").forEach(function (t) { t.classList.remove("is-active"); });
       tab.classList.add("is-active");
-      ["items", "settings", "log", "backup"].forEach(function (name) {
+      ["items", "reservations", "settings", "log", "backup"].forEach(function (name) {
         document.getElementById("tab-" + name).hidden = name !== tab.getAttribute("data-tab");
       });
     });
@@ -314,6 +498,114 @@
     renderItems();
   });
   els["add-item-button"].addEventListener("click", function () { openItemForm(null); });
+
+  /* ===== 預約管理事件（v1.1） ===== */
+  els["res-search"].addEventListener("input", function (e) {
+    state.resQuery = e.target.value;
+    renderReservations();
+  });
+  els["res-status-filter"].addEventListener("change", function (e) {
+    state.resStatus = e.target.value;
+    renderReservations();
+  });
+  els["res-class-filter"].addEventListener("change", function (e) {
+    state.resClass = e.target.value;
+    renderReservations();
+  });
+  els["stats-from"].addEventListener("change", function (e) {
+    state.statsFrom = e.target.value;
+    renderStats();
+  });
+  els["stats-to"].addEventListener("change", function (e) {
+    state.statsTo = e.target.value;
+    renderStats();
+  });
+  els["res-select-all"].addEventListener("change", function (e) {
+    filteredReservations().forEach(function (r) {
+      if (r.status !== "active") return;
+      if (e.target.checked) state.resSelected[r.code] = true;
+      else delete state.resSelected[r.code];
+    });
+    renderReservations();
+  });
+  els["res-list"].addEventListener("change", function (e) {
+    var box = e.target.closest("[data-res-check]");
+    if (!box) return;
+    var code = box.getAttribute("data-res-check");
+    if (box.checked) state.resSelected[code] = true;
+    else delete state.resSelected[code];
+    renderReservations();
+  });
+  els["res-list"].addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-res-action]");
+    if (!btn) return;
+    var code = btn.getAttribute("data-code");
+    var r = state.reservations.filter(function (x) { return x.code === code; })[0];
+    if (!r) return;
+    if (btn.getAttribute("data-res-action") === "redeem") {
+      openConfirm("確認核銷兌換", reservationConfirmHtml([r]), function () {
+        api("redeem_reservation", { code: code })
+          .then(function () { return afterChange("已核銷：" + code + "（" + r.class_name + " " + r.student_name + "）"); })
+          .catch(function (err) { toast(err.message); refresh().catch(function () {}); });
+      });
+    } else if (btn.getAttribute("data-res-action") === "cancel") {
+      if (!window.confirm("確定要取消預約 " + code + "（" + r.class_name + " " + r.student_name +
+          "）嗎？保留數量將釋放。")) return;
+      api("admin_cancel_reservation", { code: code })
+        .then(function () { return afterChange("已取消預約：" + code); })
+        .catch(function (err) { toast(err.message); });
+    }
+  });
+  els["res-batch-redeem"].addEventListener("click", function () {
+    var codes = Object.keys(state.resSelected);
+    var list = state.reservations.filter(function (r) { return state.resSelected[r.code]; });
+    if (list.length === 0) { toast("請先勾選要核銷的預約。"); return; }
+    openConfirm("確認批次核銷", reservationConfirmHtml(
+      L.sortReservationsForPrint(list)), function () {
+      api("batch_redeem_reservations", { codes: codes })
+        .then(function (result) {
+          state.resSelected = {};
+          var message = "批次核銷完成：成功 " + result.redeemed.length + " 筆";
+          if (result.skipped.length > 0) {
+            message += "；跳過 " + result.skipped.length + " 筆（" +
+              result.skipped.map(function (s) { return s.code + "：" + s.reason; }).join("；") + "）";
+          }
+          return afterChange(message);
+        })
+        .catch(function (err) { toast(err.message); refresh().catch(function () {}); });
+    });
+  });
+  els["res-print-list"].addEventListener("click", function () {
+    var list = filteredReservations();
+    if (list.length === 0) { toast("目前篩選沒有預約可列印。"); return; }
+    els["print-area"].innerHTML = L.reservationListPrintHtml(list, {
+      title: (state.settings.title || "榮譽制度兌換專區") + "・預約清單",
+      printedAt: L.formatDateTime(new Date().toISOString()),
+      filterText: resFilterText()
+    });
+    window.print();
+  });
+  els["res-export-csv"].addEventListener("click", function () {
+    var list = filteredReservations();
+    if (list.length === 0) { toast("目前篩選沒有預約可匯出。"); return; }
+    downloadText("honor-reservations-" + new Date().toISOString().slice(0, 10) + ".csv",
+      L.reservationsCsv(list), "text/csv;charset=utf-8");
+    toast("已匯出 " + list.length + " 筆預約紀錄（CSV）");
+  });
+  els["res-export-all-csv"].addEventListener("click", function () {
+    if (state.reservations.length === 0) { toast("尚無預約紀錄可匯出。"); return; }
+    downloadText("honor-reservations-all-" + new Date().toISOString().slice(0, 10) + ".csv",
+      L.reservationsCsv(state.reservations), "text/csv;charset=utf-8");
+    toast("已匯出全部 " + state.reservations.length + " 筆預約紀錄（CSV）");
+  });
+  els["confirm-modal"].addEventListener("click", function (e) {
+    if (e.target.closest("[data-close-confirm]")) closeConfirm();
+  });
+  els["confirm-ok"].addEventListener("click", function () {
+    var cb = confirmCallback;
+    closeConfirm();
+    if (cb) cb();
+  });
 
   els["admin-item-list"].addEventListener("click", function (e) {
     var btn = e.target.closest("[data-action]");
@@ -363,7 +655,7 @@
     if (e.target.closest("[data-close-stock]")) closeStockForm();
   });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") { closeItemForm(); closeStockForm(); }
+    if (e.key === "Escape") { closeItemForm(); closeStockForm(); closeConfirm(); }
   });
 
   els["item-form"].addEventListener("submit", function (e) {
