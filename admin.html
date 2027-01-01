@@ -33,6 +33,7 @@
   <section id="admin-section" hidden>
     <nav class="tabs" aria-label="後台功能">
       <button type="button" class="tab is-active" data-tab="items">物品管理</button>
+      <button type="button" class="tab" data-tab="reservations">預約管理<span id="res-tab-badge" class="tab-badge" hidden></span></button>
       <button type="button" class="tab" data-tab="settings">網站設定</button>
       <button type="button" class="tab" data-tab="log">庫存紀錄</button>
       <button type="button" class="tab" data-tab="backup">備份與密碼</button>
@@ -55,6 +56,52 @@
         </div>
         <p id="admin-summary" class="hint"></p>
         <div id="admin-item-list" class="admin-item-list"></div>
+      </div>
+    </div>
+
+    <div id="tab-reservations" class="tab-panel" hidden>
+      <div class="panel">
+        <h2>預約管理</h2>
+        <p id="res-expiry-banner" class="expiry-banner" hidden></p>
+        <div class="items-toolbar res-toolbar">
+          <label class="search-box">
+            <span aria-hidden="true">🔍</span>
+            <input id="res-search" type="search" placeholder="搜尋姓名、編號、物品…" autocomplete="off">
+          </label>
+          <select id="res-status-filter" aria-label="預約狀態篩選">
+            <option value="">全部狀態</option>
+            <option value="active">進行中</option>
+            <option value="expiring">即將到期（2 天內）</option>
+            <option value="redeemed">已核銷</option>
+            <option value="cancelled">已取消</option>
+            <option value="expired">已到期取消</option>
+          </select>
+          <select id="res-class-filter" aria-label="班級篩選">
+            <option value="">全部班級</option>
+          </select>
+        </div>
+        <div class="res-actions">
+          <label class="res-select-all">
+            <input id="res-select-all" type="checkbox"> 全選目前篩選的進行中預約
+          </label>
+          <button id="res-batch-redeem" type="button" class="btn btn-primary" disabled>批次核銷（0）</button>
+          <button id="res-print-list" type="button" class="btn">🖨 列印清單（目前篩選）</button>
+          <button id="res-export-csv" type="button" class="btn">匯出 CSV（目前篩選）</button>
+          <button id="res-export-all-csv" type="button" class="btn">匯出 CSV（全部）</button>
+        </div>
+        <p id="res-summary" class="hint"></p>
+        <div id="res-list" class="res-list"></div>
+      </div>
+      <div class="panel">
+        <h2>依班級統計</h2>
+        <div class="res-stats-range">
+          <label for="stats-from">預約日期從</label>
+          <input id="stats-from" type="date">
+          <label for="stats-to">到</label>
+          <input id="stats-to" type="date">
+          <span class="hint">留空＝全部</span>
+        </div>
+        <div id="res-stats" class="res-stats"></div>
       </div>
     </div>
 
@@ -173,6 +220,20 @@
   </div>
 </div>
 
+<div id="confirm-modal" class="modal" hidden>
+  <div class="modal-backdrop" data-close-confirm></div>
+  <div class="modal-card modal-card-wide" role="dialog" aria-modal="true" aria-label="確認核銷">
+    <button class="modal-close" type="button" data-close-confirm aria-label="關閉">✕</button>
+    <h2 id="confirm-title">確認核銷</h2>
+    <div id="confirm-body" class="confirm-body"></div>
+    <div class="form-actions">
+      <button type="button" class="btn" data-close-confirm>取消</button>
+      <button type="button" class="btn btn-primary" id="confirm-ok">確定核銷</button>
+    </div>
+  </div>
+</div>
+
+<div id="print-area" class="print-area" aria-hidden="true"></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="js/config.js"></script>

@@ -51,7 +51,53 @@
     <h2>📋 兌換規則</h2>
     <p id="rules-text"></p>
   </section>
+
+  <section id="reservation-section" class="rules reservation" aria-label="預約兌換">
+    <h2>🧾 預約兌換</h2>
+    <p class="reservation-hint">先在上方輸入你目前的點數，再按物品卡片的「加入預約」。
+      單筆最多 5 件，預約後 7 天內找老師兌換，逾時自動取消。</p>
+    <div id="cart-list" class="cart-list"></div>
+    <p id="cart-summary" class="cart-summary" aria-live="polite"></p>
+    <form id="reservation-form" class="reservation-form">
+      <label for="res-class">班級</label>
+      <input id="res-class" type="text" inputmode="numeric" maxlength="3" autocomplete="off"
+             placeholder="請填三位數字班級代碼，例如 501、502、601" required>
+      <label for="res-name">姓名</label>
+      <input id="res-name" type="text" maxlength="30" autocomplete="off" placeholder="請填你的姓名" required>
+      <button id="res-submit" type="submit" class="btn-primary-lg">送出預約</button>
+      <p id="res-error" class="form-error" role="alert" hidden></p>
+    </form>
+    <div id="res-result" class="res-result" hidden>
+      <p id="res-result-text" class="res-result-text" aria-live="polite"></p>
+      <div id="res-slip-preview" class="slip-preview"></div>
+      <button id="res-print" type="button" class="btn-primary-lg">🖨 列印預約單（A4）</button>
+    </div>
+
+    <hr class="reservation-divider">
+    <h3>查詢我的預約</h3>
+    <form id="query-form" class="reservation-form">
+      <label for="query-code">預約編號</label>
+      <input id="query-code" type="text" maxlength="20" autocomplete="off" placeholder="例如 R-7K3Q" required>
+      <label for="query-class">班級</label>
+      <input id="query-class" type="text" inputmode="numeric" maxlength="3" autocomplete="off"
+             placeholder="三位數字，例如 501" required>
+      <label for="query-name">姓名</label>
+      <input id="query-name" type="text" maxlength="30" autocomplete="off" placeholder="請填你的姓名" required>
+      <button type="submit" class="btn-secondary-lg">查詢預約</button>
+      <p id="query-error" class="form-error" role="alert" hidden></p>
+    </form>
+    <div id="query-result" class="res-result" hidden>
+      <div id="query-result-body"></div>
+      <div class="query-actions">
+        <button id="query-print" type="button" class="btn-secondary-lg" hidden>🖨 列印預約單</button>
+        <button id="query-cancel" type="button" class="btn-danger-lg" hidden>取消這筆預約</button>
+      </div>
+    </div>
+  </section>
 </main>
+
+<button id="cart-bar" class="cart-bar" type="button" hidden></button>
+<div id="print-area" class="print-area" aria-hidden="true"></div>
 
 <footer class="footer">
   <p id="data-status" class="data-status"></p>
