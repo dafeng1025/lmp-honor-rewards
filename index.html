@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0e7c86">
+<title>榮譽制度兌換專區</title>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <div class="hero-badge" aria-hidden="true">🏅</div>
+    <h1 id="site-title">榮譽制度兌換專區</h1>
+    <p id="site-subtitle" class="hero-subtitle"></p>
+    <p id="site-announcement" class="hero-announcement" hidden></p>
+  </div>
+</header>
+
+<main class="container">
+  <section class="toolbar" aria-label="搜尋與篩選">
+    <div class="toolbar-row">
+      <label class="search-box">
+        <span aria-hidden="true">🔍</span>
+        <input id="search-input" type="search" placeholder="搜尋物品名稱…" autocomplete="off">
+      </label>
+      <label class="sort-box">
+        <span>排序</span>
+        <select id="sort-select">
+          <option value="default">預設順序</option>
+          <option value="points-asc">點數：低 → 高</option>
+          <option value="points-desc">點數：高 → 低</option>
+        </select>
+      </label>
+    </div>
+    <div id="category-chips" class="chips" role="group" aria-label="分類篩選"></div>
+    <div class="my-points">
+      <label for="my-points-input">⭐ 我有</label>
+      <input id="my-points-input" type="number" min="0" inputmode="numeric" placeholder="點數">
+      <span>點</span>
+      <button id="affordable-toggle" type="button" aria-pressed="false">只看兌換得起的</button>
+    </div>
+  </section>
+
+  <p id="result-count" class="result-count" aria-live="polite"></p>
+  <section id="item-grid" class="grid" aria-label="可兌換物品"></section>
+  <p id="empty-state" class="empty-state" hidden>找不到符合的物品，換個關鍵字或分類試試看。</p>
+
+  <section id="rules-section" class="rules" hidden>
+    <h2>📋 兌換規則</h2>
+    <p id="rules-text"></p>
+  </section>
+</main>
+
+<footer class="footer">
+  <p id="data-status" class="data-status"></p>
+  <p id="updated-at" class="updated-at"></p>
+  <p><a class="admin-link" href="admin.html">管理</a></p>
+</footer>
+
+<div id="detail-modal" class="modal" hidden>
+  <div class="modal-backdrop" data-close-detail></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-label="物品詳情">
+    <button class="modal-close" type="button" data-close-detail aria-label="關閉">✕</button>
+    <div id="detail-content"></div>
+  </div>
+</div>
+
+<button id="back-to-top" class="back-to-top" type="button" aria-label="回到最上方" hidden>↑</button>
+
+<script src="js/config.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

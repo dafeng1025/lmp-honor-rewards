@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0e7c86">
+<title>榮譽制度兌換專區｜管理後台</title>
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="admin-body">
+<header class="admin-header">
+  <h1>🏅 榮譽制度兌換專區｜管理後台</h1>
+  <div class="admin-header-actions">
+    <a href="index.html">查看展示頁</a>
+    <button id="logout-button" type="button" hidden>登出</button>
+  </div>
+</header>
+
+<main class="container">
+  <section id="login-section" class="panel login-panel">
+    <h2>管理員登入</h2>
+    <p id="login-notice" class="notice" hidden></p>
+    <form id="login-form">
+      <label for="login-password">管理密碼</label>
+      <input id="login-password" type="password" autocomplete="current-password" required>
+      <button type="submit" class="btn btn-primary btn-block">登入</button>
+    </form>
+    <p class="hint">密碼是在 Google Sheets 的「榮譽制度」選單設定的，忘記密碼可在該選單重設。</p>
+  </section>
+
+  <section id="admin-section" hidden>
+    <nav class="tabs" aria-label="後台功能">
+      <button type="button" class="tab is-active" data-tab="items">物品管理</button>
+      <button type="button" class="tab" data-tab="settings">網站設定</button>
+      <button type="button" class="tab" data-tab="log">庫存紀錄</button>
+      <button type="button" class="tab" data-tab="backup">備份與密碼</button>
+    </nav>
+
+    <div id="tab-items" class="tab-panel">
+      <div class="panel">
+        <div class="items-toolbar">
+          <label class="search-box">
+            <span aria-hidden="true">🔍</span>
+            <input id="admin-search" type="search" placeholder="搜尋物品…" autocomplete="off">
+          </label>
+          <select id="admin-status-filter" aria-label="狀態篩選">
+            <option value="">全部狀態</option>
+            <option value="on">上架中</option>
+            <option value="off">已下架</option>
+            <option value="archived">已封存</option>
+          </select>
+          <button id="add-item-button" type="button" class="btn btn-primary">＋ 新增物品</button>
+        </div>
+        <p id="admin-summary" class="hint"></p>
+        <div id="admin-item-list" class="admin-item-list"></div>
+      </div>
+    </div>
+
+    <div id="tab-settings" class="tab-panel" hidden>
+      <form id="settings-form" class="panel">
+        <h2>網站設定</h2>
+        <label for="setting-title">網站標題</label>
+        <input id="setting-title" type="text" maxlength="60" required>
+        <label for="setting-subtitle">副標題</label>
+        <input id="setting-subtitle" type="text" maxlength="120">
+        <label for="setting-announcement">兌換公告（時間／地點）</label>
+        <input id="setting-announcement" type="text" maxlength="500">
+        <label for="setting-rules">兌換規則說明</label>
+        <textarea id="setting-rules" rows="6" maxlength="2000"></textarea>
+        <button type="submit" class="btn btn-primary">儲存設定</button>
+      </form>
+    </div>
+
+    <div id="tab-log" class="tab-panel" hidden>
+      <div class="panel">
+        <h2>最近庫存紀錄</h2>
+        <p class="hint">顯示最近 100 筆。完整紀錄在 Google Sheets 的 StockLog 表。</p>
+        <div id="stock-log-list" class="stock-log-list"></div>
+      </div>
+    </div>
+
+    <div id="tab-backup" class="tab-panel" hidden>
+      <div class="panel">
+        <h2>備份</h2>
+        <p class="hint">匯出包含物品、網站設定與庫存紀錄，不含管理密碼。建議定期匯出存到自己電腦。</p>
+        <button id="export-button" type="button" class="btn">匯出備份（JSON）</button>
+        <label class="btn file-label" for="import-file">匯入備份…</label>
+        <input id="import-file" type="file" accept="application/json,.json" hidden>
+        <p class="hint">匯入會取代目前所有物品與設定，執行前會再請你確認。</p>
+      </div>
+      <form id="password-form" class="panel">
+        <h2>修改管理密碼</h2>
+        <label for="current-password">目前密碼</label>
+        <input id="current-password" type="password" autocomplete="current-password" required>
+        <label for="new-password">新密碼（至少 6 個字元）</label>
+        <input id="new-password" type="password" autocomplete="new-password" minlength="6" required>
+        <button type="submit" class="btn btn-primary">修改密碼</button>
+        <p class="hint">改完密碼後，所有已登入的裝置都會被登出，需要用新密碼重新登入。</p>
+      </form>
+    </div>
+  </section>
+</main>
+
+<div id="item-modal" class="modal" hidden>
+  <div class="modal-backdrop" data-close-item></div>
+  <div class="modal-card modal-card-wide" role="dialog" aria-modal="true" aria-label="編輯物品">
+    <button class="modal-close" type="button" data-close-item aria-label="關閉">✕</button>
+    <form id="item-form">
+      <h2 id="item-form-title">新增物品</h2>
+      <input id="item-id" type="hidden">
+      <label for="item-name">物品名稱 *</label>
+      <input id="item-name" type="text" maxlength="60" required>
+      <div class="form-grid">
+        <div>
+          <label for="item-points">兌換點數 *</label>
+          <input id="item-points" type="number" min="0" step="1" inputmode="numeric" required>
+        </div>
+        <div>
+          <label for="item-stock">剩餘數量 *</label>
+          <input id="item-stock" type="number" min="0" step="1" inputmode="numeric" required>
+        </div>
+        <div>
+          <label for="item-category">分類</label>
+          <input id="item-category" type="text" maxlength="20" placeholder="例如：文具" list="category-options">
+          <datalist id="category-options"></datalist>
+        </div>
+        <div>
+          <label for="item-sort">排序（數字小排前面）</label>
+          <input id="item-sort" type="number" step="1" inputmode="numeric">
+        </div>
+      </div>
+      <label for="item-image">圖片網址（https，留空用預設圖示）</label>
+      <input id="item-image" type="url" placeholder="https://…" autocomplete="off">
+      <div id="image-preview" class="image-preview"></div>
+      <label for="item-description">物品說明</label>
+      <textarea id="item-description" rows="3" maxlength="500"></textarea>
+      <label for="item-note">備註（會顯示在展示頁，例如：每人限兌 1 個）</label>
+      <input id="item-note" type="text" maxlength="200">
+      <label for="item-status">狀態</label>
+      <select id="item-status">
+        <option value="on">上架</option>
+        <option value="off">下架</option>
+        <option value="archived">封存</option>
+      </select>
+      <div class="form-actions">
+        <button type="button" class="btn" data-close-item>取消</button>
+        <button type="submit" class="btn btn-primary">儲存物品</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="stock-modal" class="modal" hidden>
+  <div class="modal-backdrop" data-close-stock></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-label="庫存操作">
+    <button class="modal-close" type="button" data-close-stock aria-label="關閉">✕</button>
+    <form id="stock-form">
+      <h2 id="stock-form-title">庫存操作</h2>
+      <input id="stock-item-id" type="hidden">
+      <input id="stock-reason" type="hidden">
+      <p id="stock-current" class="hint"></p>
+      <label for="stock-amount" id="stock-amount-label">數量</label>
+      <input id="stock-amount" type="number" step="1" inputmode="numeric" required>
+      <label for="stock-note">備註（選填，例如座號；請勿填學生姓名）</label>
+      <input id="stock-note" type="text" maxlength="200">
+      <div class="form-actions">
+        <button type="button" class="btn" data-close-stock>取消</button>
+        <button type="submit" class="btn btn-primary">確定</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="js/config.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>
